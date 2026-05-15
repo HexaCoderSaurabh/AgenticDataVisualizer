@@ -1,4 +1,3 @@
-import re
 import time
 
 from loguru import logger
@@ -13,28 +12,15 @@ from app.services.vanna.sql_runner import enforce_safety
 from app.services.vanna.client.vanna_client import build_vanna_client
 from app.services.vanna.question_builder import build_augmented_question
 from app.services.vanna.sql_runner import execute_with_healing
-from app.services.schema import KNOWN_TABLES
 from app.services.schema import MY_SCHEMA, BUSINESS_RULES, EXAMPLE_PAIRS
-
-_TABLE_PATTERN = re.compile(r'\b(?:FROM|JOIN)\s+(?!\()(`?(\w+)`?)', re.IGNORECASE)
 
 _CANNOT_ANSWER_MSG = (
     "I seem to be having trouble understanding your request. Please try rephrasing your query."
 )
 
 
-def _extract_tables(sql: str) -> set[str]:
-    return {m.group(2) for m in _TABLE_PATTERN.finditer(sql)}
-
-
 def _is_unanswerable(sql: str) -> bool:
-    if "NOT_ANSWERABLE" in sql.upper():
-        return True
-    unknown = _extract_tables(sql) - KNOWN_TABLES
-    if unknown:
-        logger.warning("SQL references unknown tables: {}", unknown)
-        return True
-    return False
+    return "NOT_ANSWERABLE" in sql.upper()
 
 
 def _cannot_answer_response(request: QueryRequest) -> QueryResponse:
@@ -94,7 +80,7 @@ def get_result_from_vanna(
     try:
         logger.info("Generating SQL via Vanna")
         t1 = time.perf_counter()
-        sql = vn.generate_sql(augmented_question)
+        sql = vn.generate_sql(augmented_question, lookup_question=request.user_query)
         logger.debug("{} generate_sql={:.2f}s", _PERF, time.perf_counter() - t1)
         logger.info(f"Generated SQL: {sql}")
 

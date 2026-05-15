@@ -1204,19 +1204,3 @@ EXAMPLE_PAIRS: list[dict] = [
         },
 ]
 
-KNOWN_TABLES: frozenset[str] = frozenset({
-    "conversation_aggregate_v2",
-    "conversation_metadata",
-    "themes_aggregate",
-    "topic_analysis_aggregate",
-    "voice_call_metadata",
-    "message_aggregate",
-    "answernet_actions",
-    "feedback_survey",
-    "botId_timezone_mapping",
-    "keywords_aggregate",
-    "sop_execution_aggregates",
-    "sop_aggregates",
-    "sop_tool_aggregates",
-    "guardrails_aggregate",
-})
