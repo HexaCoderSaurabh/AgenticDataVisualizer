@@ -1,0 +1,29 @@
+# Git
+.git
+.gitignore
+
+# Python artifacts
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+.pytest_cache/
+.coverage
+htmlcov/
+
+# Local dev / test
+tests/
+notebooks/
+chroma_db/
+/tmp/
+
+# Config and secrets (loaded via env vars at runtime)
+config/
+env.*.json
+
+# Misc
+.DS_Store
+*.log
+README.md
+Makefile
+pytest.ini

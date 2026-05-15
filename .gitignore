@@ -1,0 +1,12 @@
+config/*.json
+.coverage
+__pycache__/
+*.pyc
+chroma_db/
+.env
+*.log
+*.sqlite3
+.DS_Store
+dist/
+build/
+.pytest_cache/

@@ -1,0 +1,850 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Analytics Chat</title>
+  <script src="https://code.highcharts.com/highcharts.js"></script>
+  <script src="https://code.highcharts.com/modules/accessibility.js"></script>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; }
+
+    /* ── Launcher button ── */
+    #chat-launcher {
+      position: fixed;
+      right: 24px;
+      bottom: 16px;
+      width: 48px;
+      height: 48px;
+      border-radius: 50%;
+      background: #4d39e9;
+      color: #fff;
+      border: none;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      box-shadow: 0 4px 16px rgba(77,57,233,0.4);
+      z-index: 1000;
+      transition: transform 0.15s;
+    }
+    #chat-launcher:hover { transform: scale(1.08); }
+
+    /* ── Chat panel ── */
+    #chat-panel {
+      position: fixed;
+      right: 24px;
+      bottom: 50px;
+      width: 360px;
+      border-radius: 8px;
+      border: 1px solid #cdcdcd;
+      background: #fff;
+      box-shadow: 0 6px 24px rgba(0,0,0,0.14);
+      z-index: 999;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      transition: right 0.2s, bottom 0.2s, border-radius 0.2s;
+    }
+    #chat-panel.hidden { display: none; }
+    #chat-panel.maximized {
+      right: 0 !important;
+      bottom: 0 !important;
+      width: 100vw !important;
+      height: 100vh !important;
+      border-radius: 0 !important;
+    }
+
+    /* ── Resize handles ── */
+    .resize-handle {
+      position: absolute;
+      z-index: 10;
+    }
+    .resize-handle:hover { background: rgba(77,57,233,0.15); border-radius: 2px; }
+    .resize-left  { left: 0; top: 8px; bottom: 8px; width: 5px; cursor: ew-resize; }
+    .resize-top   { top: 0; left: 8px; right: 8px; height: 5px; cursor: ns-resize; }
+    .resize-corner{ top: 0; left: 0; width: 12px; height: 12px; cursor: nwse-resize; }
+
+    /* ── Header ── */
+    .panel-header {
+      padding: 12px 4px 12px 16px;
+      background: #f3f5f6;
+      border-bottom: 1px solid #dbe0e3;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-weight: 600;
+      font-size: 15px;
+      flex-shrink: 0;
+    }
+    .header-actions { display: flex; align-items: center; gap: 4px; }
+    .icon-btn {
+      background: none;
+      border: none;
+      color: #6b6d7c;
+      padding: 4px;
+      border-radius: 4px;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      transition: background 0.15s;
+    }
+    .icon-btn:hover { background: #e4e7ea; }
+
+    /* ── Dropdown menu ── */
+    .menu-wrapper { position: relative; }
+    .dropdown {
+      position: absolute;
+      right: 0;
+      top: calc(100% + 4px);
+      background: #fff;
+      border: 1px solid #dbe0e3;
+      border-radius: 6px;
+      box-shadow: 0 4px 12px rgba(0,0,0,0.12);
+      min-width: 160px;
+      z-index: 20;
+      overflow: hidden;
+    }
+    .dropdown.hidden { display: none; }
+    .dropdown-item {
+      padding: 9px 14px;
+      font-size: 14px;
+      cursor: pointer;
+      color: #1c1f2a;
+      transition: background 0.12s;
+    }
+    .dropdown-item:hover { background: #f3f5f6; }
+    .dropdown-item.danger { color: #c0392b; }
+
+    /* ── Messages ── */
+    .panel-messages {
+      flex: 1;
+      overflow-y: auto;
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      min-height: 0;
+    }
+
+    .bubble {
+      max-width: 80%;
+      padding: 8px 12px;
+      border-radius: 12px;
+      font-size: 14px;
+      line-height: 1.5;
+      word-break: break-word;
+    }
+    .bubble.user {
+      align-self: flex-end;
+      background: #4d39e9;
+      color: #fff;
+      border-bottom-right-radius: 2px;
+    }
+    .bubble.bot {
+      align-self: flex-start;
+      background: #f0f2f4;
+      color: #1c1f2a;
+      border-bottom-left-radius: 2px;
+    }
+    .bubble.error {
+      align-self: flex-start;
+      background: #fff0f0;
+      color: #c0392b;
+      border-bottom-left-radius: 2px;
+    }
+    .bubble.loading {
+      padding: 10px 14px;
+      display: flex;
+      align-items: center;
+      gap: 4px;
+    }
+    .bubble.chart {
+      max-width: 100%;
+      width: 100%;
+      padding: 12px;
+      background: #f0f2f4;
+      border-bottom-left-radius: 2px;
+    }
+    .chart-inner {
+      width: 100%;
+      min-height: 300px;
+    }
+
+    .dot {
+      width: 7px; height: 7px;
+      border-radius: 50%;
+      background: #9ca3af;
+      animation: bounce 1s infinite;
+    }
+    .dot:nth-child(2) { animation-delay: 0.15s; }
+    .dot:nth-child(3) { animation-delay: 0.3s; }
+    @keyframes bounce {
+      0%, 80%, 100% { transform: translateY(0); }
+      40%           { transform: translateY(-5px); }
+    }
+
+    /* ── Empty state ── */
+    .empty-state {
+      text-align: center;
+      color: #9ca3af;
+      font-size: 13px;
+      margin: auto;
+      padding: 24px 16px;
+    }
+
+    /* ── Input row ── */
+    .panel-input-row {
+      padding: 10px 12px;
+      border-top: 1px solid #dbe0e3;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-shrink: 0;
+    }
+    .panel-input {
+      flex: 1;
+      border: 1px solid #afbac0;
+      border-radius: 6px;
+      padding: 8px 10px;
+      font-size: 14px;
+      outline: none;
+      font-family: inherit;
+      transition: border-color 0.2s;
+    }
+    .panel-input:focus { border-color: #4d39e9; }
+    .send-btn {
+      width: 34px; height: 34px;
+      border-radius: 6px;
+      background: #4d39e9;
+      color: #fff;
+      border: none;
+      flex-shrink: 0;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      transition: opacity 0.2s;
+    }
+    .send-btn:disabled { opacity: 0.4; cursor: not-allowed; }
+
+    /* ── Config bar (shown when API not configured) ── */
+    #config-notice {
+      background: #fffbe6;
+      border-bottom: 1px solid #ffe58f;
+      padding: 8px 12px;
+      font-size: 12px;
+      color: #7c6100;
+      flex-shrink: 0;
+      cursor: pointer;
+    }
+    #config-notice:hover { background: #fff3c4; }
+
+    /* ── Settings modal ── */
+    #settings-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(0,0,0,0.35);
+      z-index: 1100;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    #settings-backdrop.hidden { display: none; }
+    #settings-modal {
+      background: #fff;
+      border-radius: 10px;
+      box-shadow: 0 8px 32px rgba(0,0,0,0.2);
+      width: 380px;
+      max-width: calc(100vw - 32px);
+      overflow: hidden;
+    }
+    .settings-header {
+      padding: 16px 20px;
+      background: #f3f5f6;
+      border-bottom: 1px solid #dbe0e3;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-weight: 600;
+      font-size: 15px;
+    }
+    .settings-body {
+      padding: 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+    .settings-field label {
+      display: block;
+      font-size: 12px;
+      font-weight: 600;
+      color: #6b6d7c;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      margin-bottom: 5px;
+    }
+    .settings-field input,
+    .settings-field select {
+      width: 100%;
+      border: 1px solid #afbac0;
+      border-radius: 6px;
+      padding: 8px 10px;
+      font-size: 14px;
+      font-family: inherit;
+      outline: none;
+      transition: border-color 0.2s;
+      background: #fff;
+    }
+    .settings-field input:focus,
+    .settings-field select:focus { border-color: #4d39e9; }
+    .settings-footer {
+      padding: 14px 20px;
+      border-top: 1px solid #dbe0e3;
+      display: flex;
+      justify-content: flex-end;
+      gap: 10px;
+    }
+    .btn-secondary {
+      padding: 8px 18px;
+      border-radius: 6px;
+      border: 1px solid #afbac0;
+      background: #fff;
+      font-size: 14px;
+      font-family: inherit;
+      cursor: pointer;
+      color: #1c1f2a;
+      transition: background 0.15s;
+    }
+    .btn-secondary:hover { background: #f3f5f6; }
+    .btn-primary {
+      padding: 8px 18px;
+      border-radius: 6px;
+      border: none;
+      background: #4d39e9;
+      color: #fff;
+      font-size: 14px;
+      font-family: inherit;
+      cursor: pointer;
+      transition: opacity 0.15s;
+    }
+    .btn-primary:hover { opacity: 0.88; }
+  </style>
+</head>
+<body>
+
+<!-- Launcher -->
+<button id="chat-launcher" title="Ask a question">
+  <svg width="22" height="22" viewBox="0 0 24 24" fill="none">
+    <path d="M20 2H4C2.9 2 2 2.9 2 4V22L6 18H20C21.1 18 22 17.1 22 16V4C22 2.9 21.1 2 20 2Z" fill="currentColor"/>
+  </svg>
+</button>
+
+<!-- Chat panel -->
+<div id="chat-panel" class="hidden">
+  <div class="resize-handle resize-left"  id="rh-left"></div>
+  <div class="resize-handle resize-top"   id="rh-top"></div>
+  <div class="resize-handle resize-corner" id="rh-corner"></div>
+
+  <div class="panel-header">
+    <span>Ask a question</span>
+    <div class="header-actions">
+      <!-- Maximize -->
+      <button class="icon-btn" id="btn-maximize" title="Maximize">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none">
+          <path id="maximize-icon-path" d="M3 3h6v2H5v4H3V3zm12 0h6v6h-2V5h-4V3zM3 15h2v4h4v2H3v-6zm16 4h-4v2h6v-6h-2v4z" fill="#6b6d7c"/>
+        </svg>
+      </button>
+      <!-- Close -->
+      <button class="icon-btn" id="btn-close" title="Close">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none">
+          <path d="M19 6.41L17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z" fill="#6b6d7c"/>
+        </svg>
+      </button>
+      <!-- More menu -->
+      <div class="menu-wrapper">
+        <button class="icon-btn" id="btn-menu" title="More options">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none">
+            <circle cx="12" cy="5"  r="2" fill="#6b6d7c"/>
+            <circle cx="12" cy="12" r="2" fill="#6b6d7c"/>
+            <circle cx="12" cy="19" r="2" fill="#6b6d7c"/>
+          </svg>
+        </button>
+        <div class="dropdown hidden" id="dropdown-menu">
+          <div class="dropdown-item" data-action="settings">Settings</div>
+          <div class="dropdown-item danger" data-action="clear">Clear conversation</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div id="config-notice" class="hidden">
+    ⚠ Click to edit <code>CONFIG</code> in this file to set your bot ID, bot Ref ID, channel and environment.
+  </div>
+
+  <div class="panel-messages" id="messages-area">
+    <div class="empty-state" id="empty-state">No messages yet. Ask something!</div>
+  </div>
+
+  <div class="panel-input-row">
+    <input
+      class="panel-input"
+      id="chat-input"
+      placeholder="Ask something about your analytics..."
+      autocomplete="off"
+    />
+    <button class="send-btn" id="send-btn" disabled>
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none">
+        <path d="M2 21L23 12 2 3V10L17 12 2 14V21Z" fill="currentColor"/>
+      </svg>
+    </button>
+  </div>
+</div>
+
+<!-- Settings modal -->
+<div id="settings-backdrop" class="hidden">
+  <div id="settings-modal">
+    <div class="settings-header">
+      <span>Settings</span>
+      <button class="icon-btn" id="settings-close">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none">
+          <path d="M19 6.41L17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z" fill="#6b6d7c"/>
+        </svg>
+      </button>
+    </div>
+    <div class="settings-body">
+      <div class="settings-field">
+        <label>Bot ID</label>
+        <input type="text" id="cfg-bot-id" placeholder="e.g. bot_abc123" />
+      </div>
+      <div class="settings-field">
+        <label>Bot Reference ID</label>
+        <input type="text" id="cfg-bot-ref-id" placeholder="e.g. ref_xyz789" />
+      </div>
+      <div class="settings-field">
+        <label>Environment</label>
+        <input type="text" id="cfg-env" placeholder="e.g. LIVE" />
+      </div>
+      <div class="settings-field">
+        <label>Channel</label>
+        <input type="text" id="cfg-channel" placeholder="e.g. support_desk" />
+      </div>
+    </div>
+    <div class="settings-footer">
+      <button class="btn-secondary" id="settings-cancel">Cancel</button>
+      <button class="btn-primary"   id="settings-save">Save</button>
+    </div>
+  </div>
+</div>
+
+<script>
+// ─────────────────────────────────────────────
+//  Highcharts helpers
+// ─────────────────────────────────────────────
+function chartReviver(key, value) {
+  if (typeof value === 'string') {
+    const t = value.trim()
+    if (t.startsWith('function') || t.startsWith('(function')) {
+      try { return eval('(' + t + ')') } catch (_) {}
+    }
+  }
+  return value
+}
+
+function applyReviver(val) {
+  if (typeof val === 'string') {
+    const t = val.trim()
+    if (t.startsWith('function') || t.startsWith('(function')) {
+      try { return eval('(' + t + ')') } catch (_) {}
+    }
+    return val
+  }
+  if (Array.isArray(val)) return val.map(applyReviver)
+  if (val && typeof val === 'object') {
+    const out = {}
+    for (const [k, v] of Object.entries(val)) out[k] = applyReviver(v)
+    return out
+  }
+  return val
+}
+
+function renderHighchart(containerId, config) {
+  try {
+    const raw = typeof config === 'string' ? JSON.parse(config) : config
+    Highcharts.chart(containerId, applyReviver(raw))
+  } catch (e) {
+    const el = document.getElementById(containerId)
+    if (el) el.textContent = 'Chart error: ' + e.message
+  }
+}
+
+// ─────────────────────────────────────────────
+//  CONFIG — fill these in before use
+// ─────────────────────────────────────────────
+const CONFIG = {
+  baseUrl:   '',          // e.g. 'https://app.netomi.com'
+  botId:     'abd88eed-a31b-4078-876a-d3827a6966d5',
+  botRefId:  '9bf54cba-2bea-4c14-aac1-43da652d9864',
+  orgId:     '',          // x-org-id header
+  userId:    '',          // x-user-id header
+  channel:   'NETOMI_VOICE',
+  env:       'LIVE',
+  timezone:  Intl.DateTimeFormat().resolvedOptions().timeZone
+}
+
+const LS_KEY          = 'analytics_chat_messages'
+const LS_SETTINGS_KEY = 'analytics_chat_settings'
+const LS_CONV_KEY     = 'conversation_context'
+
+// ─────────────────────────────────────────────
+//  State
+// ─────────────────────────────────────────────
+let messages  = loadMessages()
+let loading   = false
+let maximized = false
+let savedW, savedH
+
+const panelEl     = document.getElementById('chat-panel')
+const messagesEl  = document.getElementById('messages-area')
+const emptyEl     = document.getElementById('empty-state')
+const inputEl     = document.getElementById('chat-input')
+const sendBtn     = document.getElementById('send-btn')
+const configNotice= document.getElementById('config-notice')
+
+// ─────────────────────────────────────────────
+//  localStorage helpers
+// ─────────────────────────────────────────────
+function loadMessages() {
+  try { return JSON.parse(localStorage.getItem(LS_KEY)) || [] }
+  catch { return [] }
+}
+
+function saveMessages() {
+  localStorage.setItem(LS_KEY, JSON.stringify(messages))
+}
+
+// ─────────────────────────────────────────────
+//  Render
+// ─────────────────────────────────────────────
+function renderMessages() {
+  // Destroy any existing Highcharts instances before clearing DOM
+  Highcharts.charts.forEach(c => { if (c) c.destroy() })
+
+  Array.from(messagesEl.querySelectorAll('.bubble')).forEach(el => el.remove())
+  emptyEl.classList.toggle('hidden', messages.length > 0)
+
+  const chartQueue = []
+
+  messages.forEach((msg, i) => {
+    const div = document.createElement('div')
+    if (msg.text) {
+      div.className = 'bubble ' + (msg.role === 'user' ? 'user' : msg.isError ? 'error' : 'bot')
+      div.innerHTML = msg.text
+      messagesEl.appendChild(div)
+    }
+    if (msg.chartConfig) {
+      div.className = 'bubble chart'
+      // Optional text label above chart
+      const containerId = 'hc-' + i
+      const inner = document.createElement('div')
+      inner.id = containerId
+      inner.className = 'chart-inner'
+      div.appendChild(inner)
+      messagesEl.appendChild(div)
+      chartQueue.push({ id: containerId, config: msg.chartConfig })
+    }
+  })
+
+  // Render charts after DOM is ready
+  if (chartQueue.length) {
+    requestAnimationFrame(() => {
+      chartQueue.forEach(({ id, config }) => renderHighchart(id, config))
+      scrollBottom()
+    })
+  } else {
+    scrollBottom()
+  }
+}
+
+function appendLoadingBubble() {
+  const div = document.createElement('div')
+  div.className = 'bubble bot loading'
+  div.id = 'loading-bubble'
+  div.innerHTML = '<span class="dot"></span><span class="dot"></span><span class="dot"></span>'
+  messagesEl.appendChild(div)
+  emptyEl.classList.add('hidden')
+  scrollBottom()
+}
+
+function removeLoadingBubble() {
+  const el = document.getElementById('loading-bubble')
+  if (el) el.remove()
+}
+
+function scrollBottom() {
+  requestAnimationFrame(() => { messagesEl.scrollTop = messagesEl.scrollHeight })
+}
+
+// ─────────────────────────────────────────────
+//  API
+// ─────────────────────────────────────────────
+function loadConvContext() {
+  try { return JSON.parse(localStorage.getItem(LS_CONV_KEY)) || [] }
+  catch { return [] }
+}
+
+function saveConvContext(ctx) {
+  localStorage.setItem(LS_CONV_KEY, JSON.stringify(ctx))
+}
+
+async function query(userText) {
+  const headers = {
+    'Content-Type': 'application/json',
+    'x-org-id':  CONFIG.orgId,
+    'x-user-id': CONFIG.userId,
+  }
+  const body = {
+    bot_id:           CONFIG.botId,
+    bot_reference_id: CONFIG.botRefId || CONFIG.botId,
+    channel:          CONFIG.channel,
+    user_query:       userText,
+    env:              CONFIG.env,
+    timezone:         CONFIG.timezone,
+    conversation_context: loadConvContext(),
+  }
+  const res = await fetch(`${CONFIG.baseUrl}/query`, {
+    method: 'POST',
+    headers,
+    body: JSON.stringify(body),
+  })
+  if (!res.ok) throw new Error(`HTTP ${res.status}`)
+  const json = await res.json()
+  if (json?.updated_conv_context) saveConvContext(json.updated_conv_context)
+
+  return {
+    text:        json?.query_response || null,
+    chartConfig: json?.json_for_charting,
+  }
+}
+
+// ─────────────────────────────────────────────
+//  Send
+// ─────────────────────────────────────────────
+async function send() {
+  const text = inputEl.value.trim()
+  if (!text || loading) return
+
+  inputEl.value = ''
+  updateSendBtn()
+
+  messages.push({ role: 'user', text: escapeHtml(text) })
+  saveMessages()
+  renderMessages()
+
+  loading = true
+  appendLoadingBubble()
+
+  try {
+    const reply = await query(text)
+    messages.push({ role: 'bot', text: reply.text || 'Sorry, no response received.' })
+    if (reply.chartConfig) {
+      messages.push({ role: 'bot', chartConfig: reply.chartConfig })
+    }
+  } catch {
+    messages.push({ role: 'bot', text: 'Something went wrong. Please try again.', isError: true })
+  } finally {
+    loading = false
+    removeLoadingBubble()
+    saveMessages()
+    renderMessages()
+  }
+}
+
+function escapeHtml(str) {
+  return str.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')
+}
+
+function updateSendBtn() {
+  sendBtn.disabled = !inputEl.value.trim() || loading
+}
+
+// ─────────────────────────────────────────────
+//  Panel open / close / maximize
+// ─────────────────────────────────────────────
+function openPanel() {
+  panelEl.classList.remove('hidden')
+  const minH = Math.max(300, window.innerHeight - 200)
+  panelEl.style.height = minH + 'px'
+  renderMessages()
+  inputEl.focus()
+}
+
+function closePanel() {
+  panelEl.classList.add('hidden')
+}
+
+document.getElementById('chat-launcher').addEventListener('click', () => {
+  panelEl.classList.contains('hidden') ? openPanel() : closePanel()
+})
+document.getElementById('btn-close').addEventListener('click', closePanel)
+
+const maximizePath = document.getElementById('maximize-icon-path')
+document.getElementById('btn-maximize').addEventListener('click', () => {
+  if (!maximized) {
+    savedW = panelEl.style.width
+    savedH = panelEl.style.height
+    panelEl.classList.add('maximized')
+    maximized = true
+    // collapse icon
+    maximizePath.setAttribute('d', 'M5 16h3v3h2v-5H5v2zm3-8H5v2h5V5H8v3zm6 11h2v-3h3v-2h-5v5zm2-11V5h-2v5h5V8h-3z')
+  } else {
+    panelEl.classList.remove('maximized')
+    if (savedW) panelEl.style.width  = savedW
+    if (savedH) panelEl.style.height = savedH
+    maximized = false
+    maximizePath.setAttribute('d', 'M3 3h6v2H5v4H3V3zm12 0h6v6h-2V5h-4V3zM3 15h2v4h4v2H3v-6zm16 4h-4v2h6v-6h-2v4z')
+  }
+})
+
+// ─────────────────────────────────────────────
+//  Dropdown menu
+// ─────────────────────────────────────────────
+const dropdownEl = document.getElementById('dropdown-menu')
+document.getElementById('btn-menu').addEventListener('click', (e) => {
+  e.stopPropagation()
+  dropdownEl.classList.toggle('hidden')
+})
+document.addEventListener('click', () => dropdownEl.classList.add('hidden'))
+
+dropdownEl.addEventListener('click', (e) => {
+  const item = e.target.closest('[data-action]')
+  if (!item) return
+  if (item.dataset.action === 'settings') {
+    openSettings()
+  } else if (item.dataset.action === 'clear') {
+    if (confirm('Clear the entire conversation?')) {
+      messages = []
+      saveMessages()
+      localStorage.removeItem(LS_CONV_KEY)
+      renderMessages()
+    }
+  }
+  dropdownEl.classList.add('hidden')
+})
+
+// ─────────────────────────────────────────────
+//  Input events
+// ─────────────────────────────────────────────
+inputEl.addEventListener('input', updateSendBtn)
+inputEl.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send() } })
+sendBtn.addEventListener('click', send)
+
+// ─────────────────────────────────────────────
+//  Resize
+// ─────────────────────────────────────────────
+let resizeState = null
+const MIN_W = 280, MIN_H = 300
+
+function startResize(dir, e) {
+  if (maximized) return
+  resizeState = {
+    dir,
+    startX: e.clientX, startY: e.clientY,
+    startW: panelEl.offsetWidth, startH: panelEl.offsetHeight
+  }
+  document.addEventListener('mousemove', onResizeMove)
+  document.addEventListener('mouseup', stopResize)
+}
+
+function onResizeMove(e) {
+  if (!resizeState) return
+  const { dir, startX, startY, startW, startH } = resizeState
+  const dx = startX - e.clientX
+  const dy = startY - e.clientY
+  if (dir === 'left'  || dir === 'corner') panelEl.style.width  = Math.max(MIN_W, startW + dx) + 'px'
+  if (dir === 'top'   || dir === 'corner') panelEl.style.height = Math.max(MIN_H, startH + dy) + 'px'
+}
+
+function stopResize() {
+  resizeState = null
+  document.removeEventListener('mousemove', onResizeMove)
+  document.removeEventListener('mouseup', stopResize)
+}
+
+document.getElementById('rh-left').addEventListener('mousedown',   e => { e.preventDefault(); startResize('left',   e) })
+document.getElementById('rh-top').addEventListener('mousedown',    e => { e.preventDefault(); startResize('top',    e) })
+document.getElementById('rh-corner').addEventListener('mousedown', e => { e.preventDefault(); startResize('corner', e) })
+
+// ─────────────────────────────────────────────
+//  Settings modal
+// ─────────────────────────────────────────────
+const settingsBackdrop = document.getElementById('settings-backdrop')
+const cfgBotId    = document.getElementById('cfg-bot-id')
+const cfgBotRefId = document.getElementById('cfg-bot-ref-id')
+const cfgEnv      = document.getElementById('cfg-env')
+const cfgChannel  = document.getElementById('cfg-channel')
+
+function loadSettings() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(LS_SETTINGS_KEY))
+    if (!saved) return
+    if (saved.botId)    { CONFIG.botId    = saved.botId }
+    if (saved.botRefId) { CONFIG.botRefId = saved.botRefId }
+    if (saved.env)      { CONFIG.env      = saved.env }
+    if (saved.channel)  { CONFIG.channel  = saved.channel }
+  } catch {}
+}
+
+function openSettings() {
+  cfgBotId.value    = CONFIG.botId    || ''
+  cfgBotRefId.value = CONFIG.botRefId || ''
+  cfgEnv.value      = CONFIG.env      || 'LIVE'
+  cfgChannel.value  = CONFIG.channel  || ''
+  settingsBackdrop.classList.remove('hidden')
+  cfgBotId.focus()
+}
+
+function closeSettings() {
+  settingsBackdrop.classList.add('hidden')
+}
+
+function saveSettings() {
+  CONFIG.botId    = cfgBotId.value.trim()
+  CONFIG.botRefId = cfgBotRefId.value.trim()
+  CONFIG.env      = cfgEnv.value
+  CONFIG.channel  = cfgChannel.value.trim()
+  localStorage.setItem(LS_SETTINGS_KEY, JSON.stringify({
+    botId:    CONFIG.botId,
+    botRefId: CONFIG.botRefId,
+    env:      CONFIG.env,
+    channel:  CONFIG.channel,
+  }))
+  closeSettings()
+  updateConfigNotice()
+}
+
+function updateConfigNotice() {
+  const missing = !CONFIG.baseUrl || !CONFIG.botId
+  configNotice.classList.toggle('hidden', !missing)
+}
+
+document.getElementById('settings-close').addEventListener('click',  closeSettings)
+document.getElementById('settings-cancel').addEventListener('click', closeSettings)
+document.getElementById('settings-save').addEventListener('click',   saveSettings)
+settingsBackdrop.addEventListener('click', (e) => { if (e.target === settingsBackdrop) closeSettings() })
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeSettings() })
+
+configNotice.addEventListener('click', openSettings)
+
+// Load saved settings on startup
+loadSettings()
+
+// ─────────────────────────────────────────────
+//  Config check
+// ─────────────────────────────────────────────
+updateConfigNotice()
+</script>
+</body>
+</html>
